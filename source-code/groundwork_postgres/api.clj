@@ -175,6 +175,7 @@
    [groundwork-postgres.settings :as settings]
    [groundwork-postgres.tables.catalog :as catalog]
    [groundwork-postgres.tables.desired :as desired]
+   [groundwork-postgres.tables.history :as history]
    [groundwork-postgres.tables.names :as names]
    [groundwork-postgres.tables.plan :as plan]
    [groundwork-postgres.tables.probe :as probe]
@@ -653,3 +654,116 @@
                                    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA " folder " TO " role "; "
                                    "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA " folder " TO " role))
                         {})))
+
+;; -----------------------------------------------------------------------------
+;; History: every change to the kept tables' rows, in row_changes
+;; (decisions/2026-12-21-every-table-keeps-its-history-in-one-change-log.md)
+
+(def history-settings-shape
+  "What an app says of its history, every key written out:
+   {:extra-columns [[:row-change/api-token-id :uuid]]  ; the app's own columns, [] for none
+    :said-once     #{:workspaces}}                     ; kept even in a no-edit transaction, #{} for none"
+  history/settings-shape)
+
+(defn add-history
+  "The table maps with row_changes among them and the record_change trigger
+   on every table whose map says :history :kept. Every map says :history:
+   :kept, or why it keeps none (:its-own-log, \"a secret\"…); one that says
+   nothing, or keeps it without a primary key, throws, naming them. Hand
+   the result to make-plan-from-tables with history-functions."
+  [history-settings tables]
+  (history/add-history history-settings tables))
+
+(defn history-functions
+  "The history's functions (public.record_change, public.row_changes_are_kept),
+   for make-plan-from-tables' :functions."
+  [history-settings]
+  (history/functions history-settings))
+
+(def ^:private change-namer
+  (memoize
+   (fn [extra-columns]
+     (sql/make-query-from-sql-text
+      "groundwork-postgres: name the change"
+      (str "SELECT set_config(" (quotes/quote-text history/person-setting) ", coalesce(param('person-id')::text, ''), true) AS person, "
+           "set_config(" (quotes/quote-text history/why-setting) ", coalesce(param('why')::text, ''), true) AS why"
+           (apply str (map (fn [k] (str ", set_config(" (quotes/quote-text (history/setting-name k)) ", coalesce(param('"
+                                         (subs (str k) 1) "')::text, ''), true) AS " (str/replace (name k) "-" "_")))
+                           extra-columns)))))))
+
+(defn name-the-change!
+  "Names who changes the rows of the write transaction `transaction`, and
+   why, for the history: {:person-id uuid-or-nil :why text-or-nil :extra
+   {:row-change/api-token-id …}}, each extra column one of the settings'.
+   Until the transaction ends; a write that names nobody is \"by the
+   system\". Run it first in every write transaction that may touch a kept
+   table (a framework's write step)."
+  [transaction history-settings {:keys [person-id why extra]}]
+  (history/check-settings history-settings)
+  (let [columns (mapv first (:extra-columns history-settings))
+        unknown (remove (set columns) (keys extra))]
+    (when (seq unknown)
+      (throw (ex-info (str "Not a column the history adds: " (pr-str (vec unknown)))
+                      {:type :groundwork-postgres/history-extra :columns (vec unknown)})))
+    (sql/find-one-row transaction (change-namer columns)
+                      (into {:person-id (some-> person-id str) :why why}
+                            (map (fn [k] [k (some-> (get extra k) str)]))
+                            columns))))
+
+(def ^:private not-an-edit-query
+  (sql/make-query-from-sql-text
+   "groundwork-postgres: not an edit"
+   (str "SELECT set_config(" (quotes/quote-text history/not-an-edit-setting) ", param('what')::text, true) AS not_an_edit")))
+
+(defn mark-not-an-edit!
+  "Marks the write transaction `transaction` as no edit, `what` saying why
+   (a keyword: :seed, :removal…): the history keeps none of its rows but the
+   said-once tables', until the transaction ends. For the copies and drops
+   the system makes, whose one said-once row tells them."
+  [transaction what]
+  (when-not (keyword? what)
+    (throw (ex-info "mark-not-an-edit! takes a keyword saying why" {:type :groundwork-postgres/not-an-edit :what what})))
+  (sql/find-one-row transaction not-an-edit-query {:what (name what)}))
+
+(def ^:private purge-on (sql/make-query-from-sql-text "groundwork-postgres: history purge on" (str "SELECT set_config(" (quotes/quote-text history/purge-setting) ", 'on', true) AS purge")))
+(def ^:private purge-off (sql/make-query-from-sql-text "groundwork-postgres: history purge off" (str "SELECT set_config(" (quotes/quote-text history/purge-setting) ", 'off', true) AS purge")))
+(def ^:private delete-history-query
+  (sql/make-query-from-sql-text
+   "groundwork-postgres: delete history"
+   (str "DELETE FROM public.row_changes c USING unnest(param('tables')::text[], param('row-keys')::text[]) AS r(t, k) "
+        "WHERE c.row_change__table = r.t AND c.row_change__row_key = r.k")))
+
+(defn delete-history!
+  "Deletes the history of the rows `rows` names, {table-key [row-key …]}
+   (a row key is its primary key as text, columns joined by a comma), in the
+   write transaction `transaction`: a person's erasure, whose old values are
+   theirs. The only delete row_changes allows, for this statement alone.
+   Returns how many history rows went."
+  [transaction rows]
+  (let [pairs (for [[table row-keys] rows, row-key row-keys]
+                [(names/turn-table-key-into-table-name table) (str row-key)])]
+    (if (empty? pairs)
+      0
+      (do (sql/find-one-row transaction purge-on {})
+          (let [n (sql/run-statement! transaction delete-history-query
+                                      {:tables (into-array String (map first pairs))
+                                       :row-keys (into-array String (map second pairs))})]
+            (sql/find-one-row transaction purge-off {})
+            n)))))
+
+(def ^:private find-history-query
+  (sql/make-query-from-sql-text
+   "groundwork-postgres: find history"
+   (str "SELECT * FROM public.row_changes WHERE row_change__table = param('table')::text "
+        "AND row_change__row_key = ANY(param('row-keys')::text[]) "
+        "ORDER BY row_change__at DESC, row_change__id DESC LIMIT param('limit')::bigint")))
+
+(defn find-history
+  "The changes of rows of one table, newest first: {:table :orders
+   :row-keys [\"<id>\" …] :limit 100}, each row {:row-change/op :before
+   :after :person-id :why :at …}, :before and :after the rows as JSON."
+  [pool-or-transaction {:keys [table row-keys limit]}]
+  (sql/find-rows pool-or-transaction find-history-query
+                 {:table (names/turn-table-key-into-table-name table)
+                  :row-keys (into-array String (map str row-keys))
+                  :limit limit}))

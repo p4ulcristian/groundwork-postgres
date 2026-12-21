@@ -39,6 +39,9 @@ and [groundwork-settings](https://github.com/p4ulcristian/groundwork-settings) (
 | `turn-key-into-column-name` `turn-table-key-into-table-name` `turn-table-name-into-table-key` | names: `:order/shop-id` ↔ `order__shop_id`, `:billing/invoices` ↔ `billing.invoices` |
 | `quote-text` `quote-name` | text as a SQL literal (`it's` → `'it''s'`) and a name in double quotes, by PgJDBC's own `Utils`, for SQL a library makes; quoted for `standard_conforming_strings` on, Postgres's default, which an app must not turn off; a zero byte throws `:groundwork-postgres/not-quotable` ([why](decisions/2026-10-27-text-and-names-in-made-sql-are-quoted-by-pgjdbc.md)) |
 | `run-and-list-tables-read` | runs a function and returns what it returned with the tables its queries read, as Postgres's planner says; `{:log log}` first |
+| `add-history` `history-functions` `history-settings-shape` | every change to the rows of the tables whose map says `:history :kept`, in one append-only table, `row_changes` (before, after, who, why, when): the maps with `row_changes` and the trigger added, and its two functions for `make-plan-from-tables`; a map that says no `:history` (`:kept`, or why not) stops it ([why](decisions/2026-12-21-every-table-keeps-its-history-in-one-change-log.md)) |
+| `name-the-change!` `mark-not-an-edit!` | who changes a write transaction's rows and why (and the app's own columns), for the history; a transaction whose rows the system copies or drops, kept only for the said-once tables |
+| `find-history` `delete-history!` | a table's rows' changes, newest first; deleting the history of rows a person's erasure names, the only delete `row_changes` allows |
 | `start-listening!` `stop-listening!` `is-listening?` | `LISTEN` on a channel, notifications in batches, a reconnect said and counted; its batch window, waits and reconnect delay written out; whether its connection is listening now |
 
 ```clojure
