@@ -65,7 +65,7 @@
   (postgres/find-rows pool (postgres/make-query-from-sql-text "test" text) {}))
 
 (defn- declared [tables]
-  {:tables (postgres/add-history history tables) :extensions [] :provider-extensions []
+  {:tables (mapv #(merge {:gates nil :on-change nil} %) (postgres/add-history history tables)) :extensions [] :provider-extensions []
    :functions (postgres/history-functions history) :views []})
 
 (defn- with-empty-database [f]

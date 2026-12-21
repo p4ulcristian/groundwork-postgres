@@ -60,7 +60,10 @@
 (defn table-map
   "row_changes as a table map: one row per change of a kept row, its
    primary key as text (the key's columns joined by a comma), the app's
-   extra columns, and the triggers that keep it as written."
+   extra columns, and the triggers that keep it as written. Without :gates
+   and :on-change, which a framework puts on its tables (groundwork's
+   composer refuses a map that writes its own); an app handing the maps to
+   groundwork-postgres itself adds them."
   [{:keys [extra-columns]}]
   {:table      table-key
    :history    :its-own-log
@@ -85,9 +88,7 @@
    :triggers   [{:function "row_changes_are_kept" :arguments [] :timing :before :events #{:update :delete}
                  :update-of nil :for-each :row :when nil}
                 {:function "row_changes_are_kept" :arguments [] :timing :before :events #{:truncate}
-                 :update-of nil :for-each :statement :when nil}]
-   :gates      nil
-   :on-change  nil})
+                 :update-of nil :for-each :statement :when nil}]})
 
 (defn- primary-key
   "The table map's primary key columns as Postgres names them, in order."
