@@ -9,7 +9,10 @@
    row_changes, but a delete in a transaction that purges a person's history
    (delete-history!). Every table map says :history: :kept, or why it keeps
    none (a keyword or a text); a table that says nothing stops add-history,
-   so a new table is decided on the day it is made.
+   so a new table is decided on the day it is made. A kept table that holds
+   a credential (a link's token, a code's hash) names those columns in
+   :history-leaves-out: a change of its rows is recorded without them, so
+   the log never holds a copy of a secret.
 
    Who and why are the write transaction's own: name-the-change! sets them
    (groundwork_postgres.change_person, .change_why and one setting per extra
@@ -97,18 +100,30 @@
                  (map (comp names/turn-key-into-column-name first)))
         columns))
 
+(defn- left-out-arguments
+  "The columns a kept table's history leaves out, as the trigger takes
+   them: after the primary key's, each with a - in front."
+  [{:keys [history-leaves-out]}]
+  (mapv #(str "-" (names/turn-key-into-column-name %)) (sort history-leaves-out)))
+
 (defn- record-trigger [table-map]
-  {:function "record_change" :arguments (primary-key table-map) :timing :after
+  {:function "record_change" :arguments (into (primary-key table-map) (left-out-arguments table-map)) :timing :after
    :events #{:insert :update :delete} :update-of nil :for-each :row :when nil})
 
 (defn add-history
   "The table maps with row_changes among them and the record_change trigger
    on every table whose map says :history :kept. Throws, naming them, when
-   a table says no :history, or keeps it without a primary key."
+   a table says no :history, keeps it without a primary key, or leaves out
+   (:history-leaves-out) what is no column of it or is its primary key."
   [settings tables]
   (check-settings settings)
   (let [undecided (sort (keep (fn [t] (when (nil? (:history t)) (:table t))) tables))
-        keyless   (sort (keep (fn [t] (when (and (= :kept (:history t)) (empty? (primary-key t))) (:table t))) tables))]
+        keyless   (sort (keep (fn [t] (when (and (= :kept (:history t)) (empty? (primary-key t))) (:table t))) tables))
+        wrong     (sort (for [{:keys [columns history-leaves-out]} tables
+                              :let [can-go (into #{} (comp (remove (fn [[_ _ options]] (:primary-key? options))) (map first)) columns)]
+                              column history-leaves-out
+                              :when (not (can-go column))]
+                          column))]
     (when (seq undecided)
       (throw (ex-info (str "Every table says whether it keeps its history (:history :kept, or why not): "
                            (str/join ", " (map name undecided)))
@@ -116,6 +131,9 @@
     (when (seq keyless)
       (throw (ex-info (str "A table that keeps its history needs a primary key: " (str/join ", " (map name keyless)))
                       {:type :groundwork-postgres/history-without-key :tables (vec keyless)})))
+    (when (seq wrong)
+      (throw (ex-info (str "A history leaves out a column of its table, not the primary key: " (str/join ", " (map str wrong)))
+                      {:type :groundwork-postgres/history-leaves-out :columns (vec wrong)})))
     (conj (mapv (fn [t] (cond-> t (= :kept (:history t)) (update :triggers (fnil conj []) (record-trigger t)))) tables)
           (table-map settings))))
 
@@ -135,8 +153,10 @@ AS $function$
 DECLARE
   -- groundwork-postgres's history: AFTER each row of a kept table, one row_changes row:
   -- the row before and after, who and why, as the write's transaction names them
-  -- (name-the-change!); TG_ARGV, the primary key's columns. A transaction marked as no
-  -- edit (mark-not-an-edit!) keeps none of its rows but the said-once tables'.
+  -- (name-the-change!); TG_ARGV, the primary key's columns, then the columns the history
+  -- leaves out (a credential), each with a - in front. A transaction marked as no edit
+  -- (mark-not-an-edit!) keeps none of its rows but the said-once tables'.
+  left_out text[] := ARRAY(SELECT substr(a, 2) FROM unnest(TG_ARGV) AS a WHERE starts_with(a, '-'));
   old_row jsonb := CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END;
   new_row jsonb := CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END;
   person  text  := nullif(current_setting(" (quotes/quote-text person-setting) ", true), '');
@@ -155,8 +175,8 @@ BEGIN
   VALUES
     (TG_TABLE_NAME,
      (SELECT string_agg(coalesce(new_row, old_row) ->> k.col, ',' ORDER BY k.n)
-        FROM unnest(TG_ARGV) WITH ORDINALITY AS k(col, n)),
-     lower(TG_OP), old_row, new_row, person::uuid,
+        FROM unnest(TG_ARGV) WITH ORDINALITY AS k(col, n) WHERE NOT starts_with(k.col, '-')),
+     lower(TG_OP), old_row - left_out, new_row - left_out, person::uuid,
      coalesce(why, CASE WHEN person IS NULL THEN 'by the system' ELSE 'edited by a person' END)"
          (apply str (map #(str ",\n     " %) extra-vals)) ");
   RETURN NULL;

@@ -28,6 +28,10 @@
 (def ^:private visits
   (table :visits [[:visit/id :uuid {:primary-key? true :default :random-uuid}]] :its-own-log))
 
+(def ^:private links
+  (assoc (table :links [[:link/id :uuid {:primary-key? true}] [:link/token :string] [:link/title :string]] :kept)
+         :history-leaves-out [:link/token]))
+
 (deftest every-table-decides
   (let [tables (postgres/add-history history [shops prices visits])]
     (testing "row_changes joins the tables, its own log"
@@ -44,6 +48,14 @@
   (testing "a kept table without a primary key stops it"
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"primary key"
                           (postgres/add-history history [(table :notes [[:note/text :string]] :kept)]))))
+  (testing "the columns left out follow the primary key, marked"
+    (is (= ["link__id" "-link__token"]
+           (:arguments (first (:triggers (first (postgres/add-history history [links]))))))))
+  (testing "what is no column of the table, or its primary key, can't be left out"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #":link/tokn"
+                          (postgres/add-history history [(assoc links :history-leaves-out [:link/tokn])])))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #":link/id"
+                          (postgres/add-history history [(assoc links :history-leaves-out [:link/id])]))))
   (testing "the settings are checked"
     (is (thrown? clojure.lang.ExceptionInfo (postgres/add-history {:extra-columns []} [shops])))))
 
@@ -72,7 +84,7 @@
   (let [pool (test-settings/start-pool! 4 10000)]
     (try
       (run-sql! pool "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public; DROP SCHEMA IF EXISTS groundwork_postgres CASCADE")
-      @(:slow-part (postgres/migrate! pool (declared [shops prices visits]) [] test-settings/migrate-options))
+      @(:slow-part (postgres/migrate! pool (declared [shops prices visits links]) [] test-settings/migrate-options))
       (f pool)
       (finally (postgres/stop-pool! pool)))))
 
@@ -111,6 +123,14 @@
                          (postgres/find-history pool {:table :prices :row-keys [(str shop ",rim")] :limit 10})))))
           (testing "a table left out keeps nothing"
             (is (= [] (find-rows pool "SELECT * FROM row_changes WHERE row_change__table = 'visits'"))))
+          (testing "a credential's column is never copied; a change of it alone is still told"
+            (run-sql! pool (str "INSERT INTO links VALUES ('" shop "', 'sesame-1', 'Order 7')"))
+            (run-sql! pool "UPDATE links SET link__token = 'sesame-2'")
+            (run-sql! pool "DELETE FROM links")
+            (let [changes (postgres/find-history pool {:table :links :row-keys [shop] :limit 10})]
+              (is (= ["delete" "update" "insert"] (mapv :row-change/op changes)))
+              (is (= {:link/id shop :link/title "Order 7"} (:row-change/after (last changes)))))
+            (is (= [{:n 0}] (find-rows pool "SELECT count(*)::int AS n FROM row_changes r WHERE r::text LIKE '%sesame%'"))))
           (testing "a no-edit transaction keeps only the said-once tables' rows"
             (postgres/run-in-transaction! pool {:read-only? false :log nil}
                                           (fn [tx]
@@ -131,5 +151,5 @@
             (is (thrown? Exception (run-sql! pool "DELETE FROM row_changes")) "and the purge ends with its statement"))
           (testing "the database matches what was declared"
             (is (= {:instant [] :slow [] :stops [] :changes-to-mark []}
-                   (select-keys (postgres/make-plan-from-tables pool (declared [shops prices visits]) [])
+                   (select-keys (postgres/make-plan-from-tables pool (declared [shops prices visits links]) [])
                                 [:instant :slow :stops :changes-to-mark])))))))))

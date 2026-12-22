@@ -669,7 +669,9 @@
   "The table maps with row_changes among them and the record_change trigger
    on every table whose map says :history :kept. Every map says :history:
    :kept, or why it keeps none (:its-own-log, \"a secret\"…); one that says
-   nothing, or keeps it without a primary key, throws, naming them. Hand
+   nothing, or keeps it without a primary key, throws, naming them. A kept
+   table with a credential names its columns in :history-leaves-out
+   [:order/view-token]: its changes are recorded without them. Hand
    the result to make-plan-from-tables with history-functions."
   [history-settings tables]
   (history/add-history history-settings tables))
