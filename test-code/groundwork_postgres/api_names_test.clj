@@ -14,5 +14,6 @@
            does-database-match-tables? turn-table-into-row-shape
            turn-key-into-column-name turn-table-key-into-table-name turn-column-type-into-postgres-type
            quote-text quote-name
-           grant-tables-to-role!}
+           grant-tables-to-role!
+           history-settings-shape add-history history-functions name-the-change! mark-not-an-edit! delete-history! find-history}
          (set (keys (ns-publics 'groundwork-postgres.api))))))

@@ -111,6 +111,7 @@
    "groundwork_postgres/tables/find_view_reads.sql"
    "groundwork_postgres/tables/find_views.sql"
    "groundwork_postgres/tables/gates.clj"
+   "groundwork_postgres/tables/history.clj"
    "groundwork_postgres/tables/insert_change_done.sql"
    "groundwork_postgres/tables/names.clj"
    "groundwork_postgres/tables/plan.clj"
