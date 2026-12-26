@@ -23,6 +23,6 @@
   :test {:extra-paths ["test-code"]
          :extra-deps  {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1" :git/sha "dfb30dd"}
                        ;; the row shapes groundwork-postgres makes, read by the edge that checks them
-                       io.github.p4ulcristian/groundwork-shaped-json          {:git/tag "v0.2.2" :git/sha "1c0fcf9"}}
+                       io.github.p4ulcristian/groundwork-shaped-json          {:git/tag "v0.2.3" :git/sha "bf24c63"}}
          :exec-fn     cognitect.test-runner.api/test
          :exec-args   {:dirs ["test-code"]}}}}
