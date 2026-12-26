@@ -4,9 +4,10 @@
    In: an Instant goes in as a timestamptz; everything else as it is.
    Out: for each column of a result, its key and the way to read its value
    are chosen once, from its name and its Postgres type; every row reuses
-   them. Values are real types: UUID, BigDecimal, java.time. In json and
-   jsonb, keys shaped entity__field become :entity/field; other keys stay
-   strings."
+   them. Values are real types: UUID, BigDecimal, java.time. A timestamptz
+   comes back as the Instant that went in: Postgres keeps the moment and no
+   offset, so there is none to hand back. In json and jsonb, keys shaped
+   entity__field become :entity/field; other keys stay strings."
   (:require
    [clojure.string :as str]
    [groundwork-postgres.queries.names :as names]
@@ -30,13 +31,28 @@
 (def ^:private json-mapper
   (json/object-mapper {:decode-key-fn find-key-for-json-key}))
 
+(defn- read-instant
+  "A timestamptz as its Instant, or nil. PgJDBC reads it as an
+   OffsetDateTime at UTC, to the microsecond Postgres keeps."
+  [^ResultSet rs i]
+  (some-> ^OffsetDateTime (.getObject rs (int i) OffsetDateTime) (.toInstant)))
+
+(defn- read-instants
+  "A timestamptz[] as a vector of Instants (a nil stays nil), or nil. PgJDBC
+   reads its elements as java.sql.Timestamps."
+  [^ResultSet rs i]
+  (some->> (.getArray rs (int i))
+           (#(.getArray ^java.sql.Array %))
+           (mapv #(some-> ^java.sql.Timestamp % (.toInstant)))))
+
 (defn- make-column-reader-for-type
   "How to read one column, chosen from its Postgres type."
   [^String type-name]
   (case type-name
     ("json" "jsonb") (fn [^ResultSet rs i]
                        (some-> (.getString rs (int i)) (json/read-value json-mapper)))
-    "timestamptz"    (fn [^ResultSet rs i] (.getObject rs (int i) OffsetDateTime))
+    "timestamptz"    read-instant
+    "_timestamptz"   read-instants
     "timestamp"      (fn [^ResultSet rs i] (.getObject rs (int i) LocalDateTime))
     "date"           (fn [^ResultSet rs i] (.getObject rs (int i) LocalDate))
     "time"           (fn [^ResultSet rs i] (.getObject rs (int i) LocalTime))

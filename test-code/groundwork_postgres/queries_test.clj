@@ -7,12 +7,19 @@
    [groundwork-postgres.api :as sql]
    [groundwork-postgres.test-settings :as test-settings])
   (:import
-   (java.time Instant OffsetDateTime)))
+   (java.time Instant)))
 
 (def ^:private port test-settings/port)
 
 (def ^:private find-orders-of-shop (sql/make-query-from-sql-file "groundwork_postgres/find_orders_of_shop.sql"))
 (def ^:private insert-order (sql/make-query-from-sql-file "groundwork_postgres/insert_order.sql"))
+
+(def ^:private find-moments
+  (sql/make-query-from-sql-text
+   "the moments Postgres hands back"
+   (str "SELECT param('at')::timestamptz AS moment__at, NULL::timestamptz AS moment__never,"
+        " ARRAY[param('at')::timestamptz, NULL] AS moment__all,"
+        " '2026-10-22 12:00:00+02'::timestamptz AS moment__elsewhere")))
 
 (def ^:private create-test-orders (sql/make-query-from-sql-file "groundwork_postgres/create_test_orders.sql"))
 (def ^:private drop-test-orders (sql/make-query-from-sql-file "groundwork_postgres/drop_test_orders.sql"))
@@ -29,8 +36,13 @@
                                                           :order/at (Instant/parse "2026-10-22T10:00:00Z")}))))
         (testing "rows come back with keys from the columns, and real types"
           (let [[order] (sql/find-rows pool find-orders-of-shop {:order/shop-id 7})]
-            (is (= {:order/id 42 :order/total 120.50M} (dissoc order :order/at)))
-            (is (instance? OffsetDateTime (:order/at order)))))
+            (is (= {:order/id 42 :order/total 120.50M :order/at (Instant/parse "2026-10-22T10:00:00Z")} order)
+                "the moment that went in comes back, an Instant")))
+        (testing "a timestamptz is an Instant: to the microsecond, nil for none, in an array too, whatever offset it was written at"
+          (let [at (Instant/parse "2026-10-22T10:00:00.123456Z")]
+            (is (= {:moment/at at :moment/never nil :moment/all [at nil]
+                    :moment/elsewhere (Instant/parse "2026-10-22T10:00:00Z")}
+                   (sql/find-one-row pool find-moments {:at at})))))
         (testing "no rows is an empty vector; one row is the row"
           (is (= [] (sql/find-rows pool find-orders-of-shop {:order/shop-id 8})))
           (is (= 42 (:order/id (sql/find-one-row pool find-orders-of-shop {:order/shop-id 7})))))

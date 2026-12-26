@@ -3,7 +3,8 @@
 Postgres from Clojure, in two halves. **Queries:** every query is a `.sql`
 file of SQL Postgres's parser accepts as it is: a param is `param('name')`, a
 column `entity__field` comes back as `:entity/field`, with real types (UUID,
-BigDecimal, java.time) ([why](decisions/2026-10-26-a-sql-file-is-valid-sql-a-param-is-param-name.md)).
+BigDecimal, java.time) ([why](decisions/2026-10-26-a-sql-file-is-valid-sql-a-param-is-param-name.md));
+a `timestamptz` is the `Instant` that went in ([why](decisions/2026-12-26-a-timestamptz-comes-back-as-an-instant.md)).
 **Tables:** declared as Clojure maps; groundwork-postgres compares them with Postgres and
 plans what differs, in two parts (instant, before the app starts; slow, after
 it, in the background). A difference that could lose data stops with a
