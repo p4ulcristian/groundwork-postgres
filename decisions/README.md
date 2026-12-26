@@ -31,4 +31,4 @@ The first three were made while cellar was a library inside Groundwork, a Clojur
 - [A declared trigger may be called on TRUNCATE](2026-10-31-a-declared-trigger-may-be-called-on-truncate.md)
 - [The database's provider's extensions are declared, and let be](2026-11-02-the-providers-extensions-are-declared-and-let-be.md) (v0.5.2)
 - [A drop with nothing to drop is only marked done](2026-11-12-a-drop-with-nothing-to-drop-is-only-marked-done.md) (v0.5.4)
-- [A timestamptz comes back as an Instant](2026-12-26-a-timestamptz-comes-back-as-an-instant.md)
+- [A timestamptz comes back as an Instant](2026-12-26-a-timestamptz-comes-back-as-an-instant.md) (v0.6.0)
