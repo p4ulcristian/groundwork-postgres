@@ -7,6 +7,7 @@
   (:require
    [clojure.test :refer [deftest is testing]]
    [groundwork-postgres.api :as postgres]
+   [groundwork-postgres.queries.postgres :as sql]
    [groundwork-postgres.test-settings :as test-settings :refer [find-metric-lines]]))
 
 ;; made before any pool starts: counted by its name
@@ -35,8 +36,11 @@
         (postgres/find-one-row pool select-one {})
         (postgres/run-in-transaction! pool {:read-only? true :log test-settings/log} #(postgres/find-one-row % sleep-a-little {}))
         (postgres/find-one-row pool (postgres/make-query-from-sql-text "metrics-test/made-after" "SELECT 2 AS two") {})
-        (testing "every query's time, by its name; one made after the pool started is other"
-          (is (= ["groundwork_postgres_query_seconds_count{query=\"metrics-test/select-one\"} 2"
+        (postgres/find-one-row pool (sql/make-query-of-kind sql/grant-kind "grant orders to a role made up now" "SELECT 3 AS three") {})
+        (testing "every query's time, by its name; one made after the pool started is other; one
+                  groundwork-postgres makes from data while it runs is counted as its kind"
+          (is (= ["groundwork_postgres_query_seconds_count{query=\"groundwork-postgres: a grant\"} 1"
+                  "groundwork_postgres_query_seconds_count{query=\"metrics-test/select-one\"} 2"
                   "groundwork_postgres_query_seconds_count{query=\"metrics-test/sleep\"} 1"
                   "groundwork_postgres_query_seconds_count{query=\"other\"} 1"]
                  (find-metric-lines meter "groundwork_postgres_query_seconds_count")))
@@ -45,8 +49,8 @@
                  (filterv #(re-find #"le=\"0\.0?1\"" %) (find-metric-lines meter "groundwork_postgres_query_seconds_bucket{query=\"metrics-test/sleep\"")))
               "the settings' buckets"))
         (testing "the wait for a connection and its use, each time one is lent"
-          (is (= ["groundwork_postgres_connection_acquire_seconds_count 4"] (find-metric-lines meter "groundwork_postgres_connection_acquire_seconds_count")))
-          (is (= ["groundwork_postgres_connection_usage_seconds_count 4"] (find-metric-lines meter "groundwork_postgres_connection_usage_seconds_count"))))
+          (is (= ["groundwork_postgres_connection_acquire_seconds_count 5"] (find-metric-lines meter "groundwork_postgres_connection_acquire_seconds_count")))
+          (is (= ["groundwork_postgres_connection_usage_seconds_count 5"] (find-metric-lines meter "groundwork_postgres_connection_usage_seconds_count"))))
         (testing "a wait past :connection-wait-ms is a timeout"
           (is (= ["groundwork_postgres_connection_timeouts_total 0"] (find-metric-lines meter "groundwork_postgres_connection_timeouts_total")))
           (let [holding (promise)

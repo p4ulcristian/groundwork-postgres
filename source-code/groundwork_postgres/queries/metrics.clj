@@ -12,8 +12,10 @@
    A query's name is its file's path, or the name make-query-from-sql-text
    was given. Each query made is noted here when it is made; start-pool!
    declares the names noted by then as the query label's set, so a query
-   made after the pool started is counted as \"other\". A meter holds one
-   pool's metrics: the read gauges read that pool."
+   made after the pool started is counted as \"other\". A statement the
+   library makes itself while it runs is counted as its kind, a fixed name
+   noted when the library loads (groundwork-postgres.queries.postgres/make-query-of-kind).
+   A meter holds one pool's metrics: the read gauges read that pool."
   (:require
    [groundwork-metrics.api :as metrics])
   (:import

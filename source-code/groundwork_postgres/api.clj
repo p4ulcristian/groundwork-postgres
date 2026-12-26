@@ -390,10 +390,11 @@
     (sql/find-rows pool find-changes-done {})))
 
 (defn- turn-statement-into-query [{:keys [sql why]}]
-  (sql/make-query-from-sql-text why sql))
+  (sql/make-query-of-kind sql/planned-statement-kind why sql))
 
 (defn- find-whether-table-has-rows [pool table-name]
-  (:has-rows (sql/find-one-row pool (sql/make-query-from-sql-text
+  (:has-rows (sql/find-one-row pool (sql/make-query-of-kind
+                                     sql/table-question-kind
                                      (str "rows of " table-name)
                                      (str "SELECT EXISTS (SELECT 1 FROM " table-name ") AS has_rows"))
                                {})))
@@ -641,14 +642,16 @@
   (settings/check-tables tables)
   (sql/run-statement! pool create-changes-done {})
   (seal/create-seal-table! pool)
-  (sql/run-statement! pool (sql/make-query-from-sql-text
+  (sql/run-statement! pool (sql/make-query-of-kind
+                            sql/grant-kind
                             (str "grant groundwork_postgres.changes_done to " role)
                             (str "GRANT USAGE ON SCHEMA groundwork_postgres TO " role "; "
                                  "GRANT SELECT ON groundwork_postgres.changes_done TO " role "; "
                                  "GRANT SELECT ON groundwork_postgres.seal TO " role))
                       {})
   (doseq [folder (set (map (comp names/find-folder-of-table names/turn-table-key-into-table-name :table) tables))]
-    (sql/run-statement! pool (sql/make-query-from-sql-text
+    (sql/run-statement! pool (sql/make-query-of-kind
+                              sql/grant-kind
                               (str "grant " folder " to " role)
                               (str "GRANT USAGE ON SCHEMA " folder " TO " role "; "
                                    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA " folder " TO " role "; "
@@ -685,7 +688,8 @@
 (def ^:private change-namer
   (memoize
    (fn [extra-columns]
-     (sql/make-query-from-sql-text
+     (sql/make-query-of-kind
+      sql/change-naming-kind
       "groundwork-postgres: name the change"
       (str "SELECT set_config(" (quotes/quote-text history/person-setting) ", coalesce(param('person-id')::text, ''), true) AS person, "
            "set_config(" (quotes/quote-text history/why-setting) ", coalesce(param('why')::text, ''), true) AS why"

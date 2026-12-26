@@ -35,7 +35,7 @@
    (java.sql SQLException)))
 
 (defn- run-sql! [on sql-text]
-  (sql/run-statement! on (sql/make-query-from-sql-text "groundwork-postgres probe" sql-text) {}))
+  (sql/run-statement! on (sql/make-query-of-kind sql/probe-statement-kind "groundwork-postgres probe" sql-text) {}))
 
 (def ^:private find-temporary-folder
   (sql/make-query-from-sql-text "groundwork-postgres probe folder"

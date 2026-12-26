@@ -289,7 +289,11 @@ and declare groundwork-postgres's metrics on it
 A query's name is its file's path (or the name `make-query-from-sql-text`
 was given); every query made is noted, and `start-pool!` declares those
 made by then as the `query` label's set: a query made after it is counted
-as `"other"`. A meter holds one pool's metrics: a second pool takes a
+as `"other"`. The statements groundwork-postgres makes itself while it runs
+(a plan's, the grants, the probe's) are counted under a few fixed names,
+their kinds
+([decision](decisions/2026-12-26-the-librarys-own-statements-are-counted-by-kind.md)).
+A meter holds one pool's metrics: a second pool takes a
 meter of its own.
 
 A table map's `:gates`, nil or SQL conditions for all four operations

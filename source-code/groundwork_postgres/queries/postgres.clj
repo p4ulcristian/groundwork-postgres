@@ -180,6 +180,29 @@
          :groundwork-postgres/path query-name
          :groundwork-postgres/tables-read (atom nil)))
 
+(def planned-statement-kind "groundwork-postgres: a planned statement")
+(def grant-kind "groundwork-postgres: a grant")
+(def probe-statement-kind "groundwork-postgres: a probe's statement")
+(def table-question-kind "groundwork-postgres: a question about a table")
+(def change-naming-kind "groundwork-postgres: name the change")
+
+;; the kinds are in the query label's set of every pool, whenever it starts
+(run! metrics/note-query-name!
+      [planned-statement-kind grant-kind probe-statement-kind table-question-kind change-naming-kind])
+
+(defn make-query-of-kind
+  "A query from SQL groundwork-postgres itself makes while it runs: a plan's
+   statement, a grant, a probe's. `query-name` stands in errors where a
+   file's path would; in the metrics it is counted as its `kind`, one of
+   the kinds above. A name made from data (a statement's why, a role) is
+   so never a label's value, and is not noted: a pool started later would
+   declare every one of them."
+  [kind query-name sql-text]
+  (assoc (params/turn-sql-text-into-statement sql-text)
+         :groundwork-postgres/path query-name
+         :groundwork-postgres/counted-as kind
+         :groundwork-postgres/tables-read (atom nil)))
+
 (defn- run-on-connection
   "Rows as a vector when the statement returns rows, else {:count n}. With
    :max-rows, Postgres sends at most that many rows. A query run for its
@@ -200,7 +223,7 @@
             (rows/list-rows-in-result-set rs path))
           {:count (.getLargeUpdateCount statement)}))
       (finally
-        (metrics/record-query! meter path started)))))
+        (metrics/record-query! meter (:groundwork-postgres/counted-as query path) started)))))
 
 (defn- run-query [pool-or-transaction query params options]
   (let [meter (:groundwork-postgres/meter pool-or-transaction)]
