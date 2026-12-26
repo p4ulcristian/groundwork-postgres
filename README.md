@@ -11,7 +11,7 @@ message and runs nothing; what a map can't say (a rename, a drop, a backfill)
 is a change, given as data and run once.
 
 ```clojure
-io.github.p4ulcristian/groundwork-postgres {:git/tag "v0.5.7" :git/sha "f9d2a46"}
+io.github.p4ulcristian/groundwork-postgres {:git/tag "v0.5.8" :git/sha "f867b9f"}
 ```
 
 Needs only next.jdbc, PgJDBC, HikariCP (with slf4j-jdk14), jsonista, malli,
