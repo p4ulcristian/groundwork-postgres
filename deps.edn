@@ -3,8 +3,8 @@
 {:paths ["source-code"]
 
  :deps
- {com.github.seancorfield/next.jdbc {:mvn/version "1.4.70"}
-  org.postgresql/postgresql         {:mvn/version "42.7.14"}
+ {com.github.seancorfield/next.jdbc {:mvn/version "1.4.72"}
+  org.postgresql/postgresql         {:mvn/version "42.7.15"}
   com.zaxxer/HikariCP               {:mvn/version "7.1.0"}
   ;; HikariCP writes through SLF4J: this hands its lines to java.util.logging,
   ;; where groundwork-postgres sends them to the pool's log (groundwork-postgres.queries.pool-lines)
@@ -14,15 +14,15 @@
   ;; the password, a secret that prints as its name: revealed only for the driver
   io.github.p4ulcristian/groundwork-settings       {:git/tag "v0.1.4" :git/sha "f235cc4"}
   ;; jsonb columns and Postgres's query plans
-  metosin/jsonista                  {:mvn/version "1.0.2"}
+  metosin/jsonista                  {:mvn/version "1.1.1"}
   ;; the settings, options and table maps, checked before anything runs
-  metosin/malli                     {:mvn/version "0.20.3"}}
+  metosin/malli                     {:mvn/version "0.20.4"}}
 
  :aliases
  {;; the tests:  clojure -X:test  (the Postgres ones need POSTGRES_TEST_PORT, see README.md)
   :test {:extra-paths ["test-code"]
          :extra-deps  {io.github.cognitect-labs/test-runner {:git/tag "v0.5.1" :git/sha "dfb30dd"}
                        ;; the row shapes groundwork-postgres makes, read by the edge that checks them
-                       io.github.p4ulcristian/groundwork-shaped-json          {:git/tag "v0.2.3" :git/sha "bf24c63"}}
+                       io.github.p4ulcristian/groundwork-shaped-json          {:git/tag "v0.2.4" :git/sha "3898fa3c0f2d97a434ce280efbcd8d401ae9652d"}}
          :exec-fn     cognitect.test-runner.api/test
          :exec-args   {:dirs ["test-code"]}}}}
